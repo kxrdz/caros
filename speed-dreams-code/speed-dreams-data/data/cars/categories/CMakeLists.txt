@@ -1,4 +1,5 @@
 install(FILES
+    Ev.xml
     22MP1.xml
     23MP1.xml
     36GP.xml

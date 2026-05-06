@@ -65,7 +65,7 @@
     </section>
 
     <section name="Car">
-        <attstr name="category" val="Supercars"/>
+        <attstr name="category" val="Ev"/>
         <attnum name="body length" unit="m" val="4.97"/>
         <attnum name="body width" unit="m" val="1.96"/>
         <attnum name="body height" unit="m" val="1.45"/>
