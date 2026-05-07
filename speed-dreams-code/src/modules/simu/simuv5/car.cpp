@@ -20,13 +20,15 @@
 #include <cstdio>
 
 #include "sim.h"
-
+#include "ev_state.h"
+#include "can_adapter.h"
+#include <raceman.h>
 const tdble aMax = 1.0f; /*  */
 static const char *SuspSect[4] = {SECT_FRNTRGTSUSP, SECT_FRNTLFTSUSP, SECT_REARRGTSUSP, SECT_REARLFTSUSP};
 
 // The "Simu" logger instance
 GfLogger* PLogSimu = 0;
-
+EVState g_evState;
 static bool
 enable_tyreset(const tCar *car, const tCarSetup *setup)
 {
@@ -1111,10 +1113,36 @@ SimCarUpdate(tCar *car, tSituation * /* s */)
     }
 }
 
-void
-SimCarUpdate2(tCar *car, tSituation * /* s */)
+void SimCarUpdate2(tCar *car, tSituation *s)
 {
-    if ((SimTelemetry == car->carElt->index)
-        || (car->ctrl->telemetryMode > 0))
+    if ((SimTelemetry == car->carElt->index) || (car->ctrl->telemetryMode > 0)) {
         SimTelemetryOut(car);
+    }
+
+    if (car->carElt->_driverType != RM_DRV_HUMAN) return;
+
+    float speed_mps = std::sqrt(
+        car->DynGCg.vel.x * car->DynGCg.vel.x +
+        car->DynGCg.vel.y * car->DynGCg.vel.y
+    );
+    g_evState.update(car, 0.01f);
+    
+    fprintf(stderr, "EVState power=%.2f soc=%.2f accel=%.2f speed=%.2f\n",
+    g_evState.power_kw,
+    g_evState.soc_pct,
+    (float)car->carElt->ctrl.accelCmd,
+    (float)car->carElt->pub.speed);
+    
+    sendTelemetryToCAN(
+        speed_mps,
+        g_evState.soc_pct,    
+        g_evState.cell_temp_c,
+        g_evState.inv_temp_c,  
+        g_evState.power_kw,
+        g_evState.starter_volt,
+        g_evState.recu_pct
+    );
 }
+
+
+

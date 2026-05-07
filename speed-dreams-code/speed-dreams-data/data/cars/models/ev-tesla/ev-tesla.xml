@@ -161,7 +161,7 @@
         <attnum name="shift time" val="0.0" unit="s"/>
         <section name="gears">
             <section name="r"><attnum name="ratio" val="-3.0"/><attnum name="inertia" val="0.0037"/><attnum name="efficiency" val="0.95"/></section>
-            <section name="1"><attnum name="ratio" val="3.6"/><attnum name="inertia" val="0.003"/><attnum name="efficiency" val="0.99"/></section>
+            <section name="1"><attnum name="ratio" val="1.0"/><attnum name="inertia" val="0.003"/><attnum name="efficiency" val="0.99"/></section>
         </section>
     </section>
 
@@ -202,7 +202,7 @@
         <attnum name="locking input torque" unit="N.m" val="25"/>
         <attnum name="max slip bias" val="0.3"/>
         <attnum name="inertia" unit="kg.m2" val="0.0488"/>
-        <attnum name="ratio" val="4.1"/>
+        <attnum name="ratio" val="9.71"/>
         <attnum name="efficiency" val="0.949"/>
     </section>
 

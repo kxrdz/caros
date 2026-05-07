@@ -43,7 +43,7 @@ typedef struct {
     tdble temperature;     /* deg C -- battery temperature */
     int   isEV;          /* 1 = EV mode, 0 = combustion (default) */
 } tBattery;
-
+// 0.3 * recu * max_recu
 typedef struct
 {
     /* driver's interface */
