@@ -17,6 +17,9 @@ struct EVState {
     float power_kw     = 0.0f;
     float recu_pct     = 0.0f;
     float regen_decel_ms2 = 0.0f;
+    float m_Pedal_Speed_Neutral = 0.2f;
+    float m_Pedal_Gamma_Speed = 1.6f;
+    float m_Pedal_Gamma_Recu = 1.2f;
 
 void update(const tCar* car, float dt)
 {
@@ -25,22 +28,35 @@ void update(const tCar* car, float dt)
         (float)(car->DynGCg.vel.x * car->DynGCg.vel.x) +
         (float)(car->DynGCg.vel.y * car->DynGCg.vel.y)
     );
+
+    const float MAX_RECU_KW = 50.0f;
+    const float LIFT_OFF_RECU_PCT = 0.30f;  // später im Spiel einstellbar
+    const float COAST_THRESH = 0.05f;
+    const float MIN_RECU_SPEED_MS = 1.0f; 
+    float recu_power = 0.0f;
+
+    // Maximalwert begrenzen
+    recu_power = std::min(recu_power, MAX_RECU_KW);
+    recu_pct = (recu_power / MAX_RECU_KW) * 100.0f;
+    const float MASS_KG = 1800.0f;
+    regen_decel_ms2 = (recu_power * 1000.0f) / (MASS_KG * std::max(speed_ms, 1.0f));
+    regen_decel_ms2 = ev_clamp(regen_decel_ms2, 0.0f, 3.5f); 
     float accel = car->ctrl ? (float)car->ctrl->accelCmd : 0.0f;
     float brake = car->ctrl ? (float)car->ctrl->brakeCmd : 0.0f;
     
     const float MAX_POWER_KW    = 208.0f;   // Tesla Model 3 SR Maxleistung
+// 		m_Power_Request = pedalSpeed >= weight_pedal_speed_neutral ? m_P_Drive_Max * Math.pow((pedalSpeed - weight_pedal_speed_neutral) / (1.0 - weight_pedal_speed_neutral),m_Pedal_Gamma_Speed) : -m_P_Recu_Max * recu * Math.pow(1.0 - (pedalSpeed / weight_pedal_speed_neutral),m_Pedal_Gamma_Recu);
+    const float weight_pedal_speed_neutral = m_Pedal_Speed_Neutral * recu_pct;
+
+    
 
     float drive_power = 0.0f;
-    drive_power = accel * MAX_POWER_KW;
+    drive_power = accel >= weight_pedal_speed_neutral ?  MAX_POWER_KW * std::pow((accel - weight_pedal_speed_neutral) / (1.0 - weight_pedal_speed_neutral),m_Pedal_Gamma_Speed) : -MAX_RECU_KW * recu_pct * std::pow(1.0 - (accel / weight_pedal_speed_neutral), m_Pedal_Gamma_Recu);
     if (speed_ms < 0.5f) {
         drive_power *= (speed_ms / 0.5f);
     }
-    const float MAX_RECU_KW = 50.0f;
-    const float LIFT_OFF_RECU_PCT = 0.30f;  // später im Spiel einstellbar
-    const float COAST_THRESH = 0.05f;
-    const float MIN_RECU_SPEED_MS = 1.0f;
 
-    float recu_power = 0.0f;
+
 
     // Lift-off-Reku: Gas losgelassen, Auto rollt noch
     if (accel < COAST_THRESH && speed_ms > MIN_RECU_SPEED_MS) {
@@ -52,12 +68,7 @@ void update(const tCar* car, float dt)
         recu_power += brake * MAX_RECU_KW;
     }
 
-    // Maximalwert begrenzen
-    recu_power = std::min(recu_power, MAX_RECU_KW);
-    recu_pct = (recu_power / MAX_RECU_KW) * 100.0f;
-    const float MASS_KG = 1800.0f;
-    regen_decel_ms2 = (recu_power * 1000.0f) / (MASS_KG * std::max(speed_ms, 1.0f));
-    regen_decel_ms2 = ev_clamp(regen_decel_ms2, 0.0f, 3.5f);
+
 
     // Nettoleistung    power_kw = drive_power - recu_power;
     power_kw = drive_power - recu_power;
