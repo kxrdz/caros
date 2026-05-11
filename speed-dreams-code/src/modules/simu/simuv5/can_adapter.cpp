@@ -48,7 +48,8 @@ void sendTelemetryToCAN(
     frame.data[0] = socRaw & 0xFF;         // Low-Byte
     frame.data[1] = (socRaw >> 8) & 0xFF;  // High-Byte
     write(can_socket, &frame, sizeof(frame));
-    frame.can_id = 0x2F0A001 | CAN_EFF_FLAG;
+    
+    frame.can_id = 0xCFE6CFE | CAN_EFF_FLAG;
     memset(frame.data, 0, 8);
 
     // Byte 5 = Startbit 47: 12V Batterie, Skalierung *10, Offset +1V
@@ -56,7 +57,7 @@ void sendTelemetryToCAN(
     std::round((starter_volt + 1.0f) * 10.0f)));
 
     // Byte 7 = Startbit 63: Speed in mph, 1 mph/bit
-    float speed_mph = speed_mps * 2.23694f;
+    float speed_mph = speed_mps * 3.6f;
     frame.data[7] = (uint8_t)std::max(0.0f, std::min(255.0f, speed_mph));
 
     write(can_socket, &frame, sizeof(frame));

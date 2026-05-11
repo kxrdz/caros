@@ -23,12 +23,21 @@
 #include "ev_state.h"
 #include "can_adapter.h"
 #include <raceman.h>
+
 const tdble aMax = 1.0f; /*  */
 static const char *SuspSect[4] = {SECT_FRNTRGTSUSP, SECT_FRNTLFTSUSP, SECT_REARRGTSUSP, SECT_REARLFTSUSP};
 
+
+EVState::EVState() {
+    m_JoyFd = open("/dev/input/js0", O_RDONLY | O_NONBLOCK);
+}
+
+EVState::~EVState() {
+    if (m_JoyFd >= 0) close(m_JoyFd);
+}
+
 // The "Simu" logger instance
 GfLogger* PLogSimu = 0;
-EVState g_evState;
 static bool
 enable_tyreset(const tCar *car, const tCarSetup *setup)
 {
@@ -219,7 +228,7 @@ SimCarConfig(tCar *car)
         car->battery.maxPower    = GfParmGetNum(hdle, "Battery", "max power",    "kW",  350.0f);
         car->battery.maxRegen    = GfParmGetNum(hdle, "Battery", "max regen",    "kW",  150.0f);
         car->battery.regenFactor  = GfParmGetNum(hdle, "Battery", "regen factor",       (char*)NULL, 0.7f);
-        car->battery.liftOffRegen    = GfParmGetNum(hdle, "Battery", "lift-off regen factor", (char*)NULL, 0.0f);
+        car->battery.liftOffRegen    = g_evState.m_LiftOffRegen;
         car->battery.neutralThrottle = GfParmGetNum(hdle, "Battery", "neutral throttle",       (char*)NULL, 0.0f);
         car->battery.temperature     = 25.0f;
 
@@ -1125,12 +1134,19 @@ void SimCarUpdate2(tCar *car, tSituation *s)
         car->DynGCg.vel.x * car->DynGCg.vel.x +
         car->DynGCg.vel.y * car->DynGCg.vel.y
     );
-    g_evState.update(car, 0.01f);
+
+    car->battery.liftOffRegen = g_evState.m_LiftOffRegen;
+    g_evState.update(car, (float)s->deltaTime);
     
-    fprintf(stderr, "EVState power=%.2f soc=%.2f accel=%.2f speed=%.2f\n",
+
+
+
+
+    fprintf(stderr, "EVState power=%.2f soc=%.2f accel=%.2f regen=%.2f speed=%.2f\n",
     g_evState.power_kw,
     g_evState.soc_pct,
     (float)car->carElt->ctrl.accelCmd,
+    (float)car->battery.liftOffRegen,
     (float)car->carElt->pub.speed);
     
     sendTelemetryToCAN(

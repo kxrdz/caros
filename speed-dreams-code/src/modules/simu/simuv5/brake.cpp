@@ -17,6 +17,8 @@
  ***************************************************************************/
 
 #include "sim.h"
+#include "ev_state.h"
+EVState g_evState;
 
 void
 SimBrakeConfig(void *hdle, const char *section, tBrake *brake)
@@ -66,7 +68,10 @@ SimBrakeUpdate(tCar *car, tWheel *wheel, tBrake *brake)
             brake->Tq *= brake->ABS;
     }
     // ... Option ABS
-
+    if (car->features & FEAT_ABSINSIMU) {
+        if (brake->EnableABS)
+            brake->Tq *= brake->ABS;
+    }
     // Option TCL ...
     if (car->features & FEAT_TCLINSIMU)
     {
@@ -77,30 +82,48 @@ SimBrakeUpdate(tCar *car, tWheel *wheel, tBrake *brake)
     }
     // ... Option TCL
 
-    if (car->battery.isEV && brake->pressure > 1000.0f && wheel->spinVel > 0.0f) {
+    if (car->battery.isEV && wheel->spinVel > 0.5f) {
         tBattery *bat = &car->battery;
 
-        tdble theoretical_kW = (fabs(wheel->spinVel) * brake->Tq) / 1000.0f;
+        // Recu-Leistung aus ev_state holen (ist negativ bei Rekuperation)
+        float recu_power_kw = 0.0f;
+        if (g_evState.power_kw < 0.0f)
+            recu_power_kw = std::abs(g_evState.power_kw);
 
-        tdble regenPower_kW = theoretical_kW * bat->regenFactor;
+        // Auf die 4 Räder verteilen (Hinterachse trägt mehr bei RWD)
+        // Vorderrad: 30%, Hinterrad: 70% der Reku-Kraft
+        bool isRearWheel = (wheel == &car->wheel[REAR_RGT] ||
+                            wheel == &car->wheel[REAR_LFT]);
+        float wheelShare = isRearWheel ? 0.35f : 0.15f;  // je Rad
 
-        tdble tempFactor = 1.0f - 0.005f * MAX(0.0f, bat->temperature - 25.0f);
-        tdble effective_capacity = bat->capacity * MAX(tempFactor, 0.5f);
-        tdble soc_before = bat->soc;
-        bat->soc += (regenPower_kW * SimDeltaTime)
-                    / (effective_capacity * 3600.0f);
-        bat->soc = MIN(bat->soc, 1.0f);
+        // P = T * omega → T = P / omega
+        float omega = std::max((float)wheel->spinVel, 0.5f);
+        float recu_torque = (recu_power_kw * 1000.0f * wheelShare) / omega;
+        recu_torque = ev_clamp(recu_torque, 0.0f, 800.0f);  // max 800 Nm pro Rad
 
-        // Throttled console debug: print once per second per wheel
-        static float s_regenLogTimer = 0.0f;
-        s_regenLogTimer += SimDeltaTime;
-        if (s_regenLogTimer >= 1.0f) {
-            s_regenLogTimer = 0.0f;
-            GfLogInfo("[EV-Regen]   SOC %.3f->%.3f  Theoretical=%.2f kW  Captured=%.2f kW  BrakePressure=%.1f\n",
-                      soc_before, bat->soc, theoretical_kW, regenPower_kW, brake->pressure);
+        // Als zusätzliches Bremsmoment addieren
+        brake->Tq += recu_torque;
+
+        // SOC nur an einem Rad updaten (sonst 4x gerechnet!)
+        if (isRearWheel && wheel == &car->wheel[REAR_RGT]) {
+            tdble tempFactor = 1.0f - 0.005f * MAX(0.0f, bat->temperature - 25.0f);
+            tdble effective_capacity = bat->capacity * MAX(tempFactor, 0.5f);
+
+            tdble soc_before = bat->soc;
+            bat->soc += (recu_power_kw * SimDeltaTime)
+                        / (effective_capacity * 3600.0f);
+            bat->soc = MIN(bat->soc, 1.0f);
+
+            // Log (1x pro Sekunde)
+            static float s_logTimer = 0.0f;
+            s_logTimer += SimDeltaTime;
+            if (s_logTimer >= 1.0f) {
+                s_logTimer = 0.0f;
+                GfLogInfo("[EV-Regen] SOC %.3f->%.3f  RecuPower=%.2f kW  Torque/Rad=%.1f Nm\n",
+                          soc_before, bat->soc, recu_power_kw, recu_torque);
+            }
         }
     }
-
     brake->temp -= (tdble) (fabs(car->DynGC.vel.x) * 0.0001 + 0.0002);
     if (brake->temp < 0 ) brake->temp = 0;
     brake->temp += (tdble) (brake->pressure * brake->radius * fabs(wheel->spinVel) * 0.00000000005);
